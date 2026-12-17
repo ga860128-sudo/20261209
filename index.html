@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>國小數學測驗題目｜知識樹</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page-header">
+  <div class="header-content">
+    <div>
+      <h1>國小數學測驗題目</h1>
+      <p class="header-note">完成題目，讓知識樹結出蘋果！</p>
+    </div>
+    <label class="difficulty-control" for="difficulty-select">
+      題型難度
+      <select id="difficulty-select" name="difficulty">
+        <option value="easy">簡單</option>
+        <option value="medium">中等</option>
+        <option value="hard">困難</option>
+      </select>
+    </label>
+  </div>
+</header>
+<main id="app">
+  <p class="difficulty-note">選擇簡單、中等或困難，載入對應的加減乘除題目；更換難度會重新開始本次作答。</p>
+  <div class="activity-grid">
+    <section id="h5p-area" class="panel" aria-labelledby="quiz-heading">
+      <h2 id="quiz-heading">簡單數學挑戰</h2>
+      <p id="quiz-status" class="quiz-status" aria-live="polite">題目載入中…</p>
+      <div id="h5p-container"></div>
+    </section>
+    <section id="p5-area" class="panel" aria-labelledby="tree-heading">
+      <h2 id="tree-heading">我的知識樹</h2>
+      <div id="p5-canvas" aria-label="答對題目後會長出綠色蘋果的樹"></div>
+      <p class="tree-help">每答對一題，樹上就會多一顆綠色蘋果。</p>
+    </section>
+  </div>
+  <section id="answer-history" class="panel" aria-labelledby="history-heading" aria-live="polite">
+    <h2 id="history-heading">作答紀錄</h2>
+    <p id="history-empty">尚未作答，完成題目後會在這裡顯示結果。</p>
+    <ol id="answer-list"></ol>
+  </section>
+</main>
+<script src="lib/p5.min.js"></script>
+<script src="h5p-player/main.bundle.js"></script>
+<script>
+const H5P_PATH = 'h5p/quiz';
+const H5P_BANKS = {
+  easy: { label: '簡單', contentPath: 'h5p/math-banks/easy/content' },
+  medium: { label: '中等', contentPath: 'h5p/math-banks/medium/content' },
+  hard: { label: '困難', contentPath: 'h5p/math-banks/hard/content' }
+};
+const requestedDifficulty = new URLSearchParams(window.location.search).get('difficulty');
+const initialDifficulty = H5P_BANKS[requestedDifficulty] ? requestedDifficulty : 'easy';
+const h5pContainer = document.getElementById('h5p-container');
+const quizStatus = document.getElementById('quiz-status');
+const quizHeading = document.getElementById('quiz-heading');
+const difficultySelect = document.getElementById('difficulty-select');
+difficultySelect.value = initialDifficulty;
+
+async function loadH5PQuiz(difficulty) {
+  const bank = H5P_BANKS[difficulty];
+  if (!bank) {
+    quizStatus.textContent = '找不到所選難度的題庫。';
+    quizStatus.classList.add('warn');
+    return null;
+  }
+
+  h5pContainer.innerHTML = '';
+  quizStatus.classList.remove('warn');
+  quizStatus.textContent = '正在載入' + bank.label + '題庫…';
+  quizHeading.textContent = bank.label + '數學挑戰';
+
+  try {
+    const [playerResponse, contentResponse] = await Promise.all([
+      fetch(H5P_PATH + '/h5p.json'),
+      fetch(bank.contentPath + '/content.json')
+    ]);
+    if (!playerResponse.ok) {
+      throw new Error('找不到 H5P 程式庫設定：' + H5P_PATH + '/h5p.json');
+    }
+    if (!contentResponse.ok) {
+      throw new Error('找不到' + bank.label + '題庫：' + bank.contentPath + '/content.json');
+    }
+
+    await new H5PStandalone.H5P(h5pContainer, {
+      h5pJsonPath: H5P_PATH,
+      librariesPath: H5P_PATH,
+      contentJsonPath: bank.contentPath,
+      frameJs: 'h5p-player/frame.bundle.js',
+      frameCss: 'h5p-player/styles/h5p.css'
+    });
+    const iframe = h5pContainer.querySelector('iframe');
+    if (!iframe) throw new Error('播放器已載入，但找不到題目畫面。');
+
+    quizStatus.textContent = '';
+    window.dispatchEvent(new CustomEvent('h5p-instance-ready', {
+      detail: { iframe: iframe, difficulty: difficulty }
+    }));
+    return iframe;
+  } catch (error) {
+    quizStatus.textContent = 'H5P 載入失敗：' + error.message;
+    quizStatus.classList.add('warn');
+    console.error(error);
+    return null;
+  }
+}
+
+difficultySelect.addEventListener('change', () => {
+  const url = new URL(window.location.href);
+  url.searchParams.set('difficulty', difficultySelect.value);
+  window.location.assign(url.href);
+});
+
+window.h5pReady = loadH5PQuiz(initialDifficulty);
+</script>
+<script src="bridge.js"></script>
+<script src="sketch.js"></script>
+</body>
+</html>
